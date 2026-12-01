@@ -7,9 +7,12 @@ using Protocolo;
 
 namespace Cliente
 {
+    // Formulario del cliente que valida el acceso y consulta el dia de la placa
     public partial class FrmValidador : Form
     {
+        // Conexion con el servidor
         private TcpClient remoto;
+        // Flujo para enviar y recibir datos
         private NetworkStream flujo;
 
         public FrmValidador()
@@ -17,6 +20,7 @@ namespace Cliente
             InitializeComponent();
         }
 
+        // Al abrir el formulario se conecta al servidor
         private void FrmValidador_Load(object sender, EventArgs e)
         {
             try
@@ -29,12 +33,8 @@ namespace Cliente
                 MessageBox.Show("No se puedo establecer conexión " + ex.Message,
                     "ERROR");
             }
-            finally 
-            {
-                flujo?.Close();
-                remoto?.Close();
-            }
 
+            // Desactiva la parte de la placa hasta que el acceso sea concedido
             panPlaca.Enabled = false;
             chkLunes.Enabled = false;
             chkMartes.Enabled = false;
@@ -45,6 +45,7 @@ namespace Cliente
             chkSabado.Enabled = false;
         }
 
+        // Envia el usuario y la contrasena para iniciar sesion
         private void btnIniciar_Click(object sender, EventArgs e)
         {
             string usuario = txtUsuario.Text;
@@ -56,19 +57,21 @@ namespace Cliente
                 return;
             }
 
+            // Arma el pedido de ingreso
             Pedido pedido = new Pedido
             {
                 Comando = "INGRESO",
                 Parametros = new[] { usuario, contraseña }
             };
-            
-            Respuesta respuesta = HazOperacion(pedido);
+
+            Respuesta respuesta = EnviarPedido(pedido);
             if (respuesta == null)
             {
                 MessageBox.Show("Hubo un error", "ERROR");
                 return;
             }
 
+            // Habilita o no la consulta segun la respuesta
             if (respuesta.Estado == "OK" && respuesta.Mensaje == "ACCESO_CONCEDIDO")
             {
                 panPlaca.Enabled = true;
@@ -86,60 +89,41 @@ namespace Cliente
             }
         }
 
-        private Respuesta HazOperacion(Pedido pedido)
+        // Envia el pedido usando la clase Protocolo y muestra los errores
+        private Respuesta EnviarPedido(Pedido pedido)
         {
-            if(flujo == null)
+            if (flujo == null)
             {
                 MessageBox.Show("No hay conexión", "ERROR");
                 return null;
             }
             try
             {
-                byte[] bufferTx = Encoding.UTF8.GetBytes(
-                    pedido.Comando + " " + string.Join(" ", pedido.Parametros));
-                
-                flujo.Write(bufferTx, 0, bufferTx.Length);
-
-                byte[] bufferRx = new byte[1024];
-                
-                int bytesRx = flujo.Read(bufferRx, 0, bufferRx.Length);
-                
-                string mensaje = Encoding.UTF8.GetString(bufferRx, 0, bytesRx);
-                
-                var partes = mensaje.Split(' ');
-                
-                return new Respuesta
-                {
-                    Estado = partes[0],
-                    Mensaje = string.Join(" ", partes.Skip(1).ToArray())
-                };
+                return Protocolo.Protocolo.HazOperacion(pedido, flujo);
             }
-            catch (SocketException ex)
+            catch (Exception ex)
             {
                 MessageBox.Show("Error al intentar transmitir " + ex.Message,
                     "ERROR");
             }
-            finally 
-            {
-                flujo?.Close();
-                remoto?.Close();
-            }
             return null;
         }
 
+        // Envia modelo, marca y placa y marca el dia que corresponde
         private void btnConsultar_Click(object sender, EventArgs e)
         {
             string modelo = txtModelo.Text;
             string marca = txtMarca.Text;
             string placa = txtPlaca.Text;
-            
+
+            // Arma el pedido de calculo
             Pedido pedido = new Pedido
             {
                 Comando = "CALCULO",
                 Parametros = new[] { modelo, marca, placa }
             };
-            
-            Respuesta respuesta = HazOperacion(pedido);
+
+            Respuesta respuesta = EnviarPedido(pedido);
             if (respuesta == null)
             {
                 MessageBox.Show("Hubo un error", "ERROR");
@@ -160,6 +144,7 @@ namespace Cliente
                 var partes = respuesta.Mensaje.Split(' ');
                 MessageBox.Show("Se recibió: " + respuesta.Mensaje,
                     "INFORMACIÓN");
+                // El segundo dato indica el dia con un bit
                 byte resultado = Byte.Parse(partes[1]);
                 switch (resultado)
                 {
@@ -209,17 +194,19 @@ namespace Cliente
             }
         }
 
+        // Pide al servidor cuantas consultas hizo este cliente
         private void btnNumConsultas_Click(object sender, EventArgs e)
         {
             String mensaje = "hola";
-            
+
+            // Arma el pedido del contador
             Pedido pedido = new Pedido
             {
                 Comando = "CONTADOR",
                 Parametros = new[] { mensaje }
             };
 
-            Respuesta respuesta = HazOperacion(pedido);
+            Respuesta respuesta = EnviarPedido(pedido);
             if (respuesta == null)
             {
                 MessageBox.Show("Hubo un error", "ERROR");
@@ -239,6 +226,7 @@ namespace Cliente
             }
         }
 
+        // Al cerrar el formulario cierra la conexion
         private void FrmValidador_FormClosing(object sender, FormClosingEventArgs e)
         {
             if (flujo != null)
